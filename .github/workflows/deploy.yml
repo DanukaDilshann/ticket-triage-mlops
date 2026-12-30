@@ -1,0 +1,43 @@
+# DEPLOYMENT pipeline — SEPARATE workflow, run only after a model
+# version is APPROVED in SageMaker Model Registry. The 'production'
+# environment can require a manual reviewer in GitHub (Settings >
+# Environments), giving a second approval gate before deploy.
+name: deploy-approved-model
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Approved model version to deploy"
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production        # add required reviewers here for the approval gate
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      SAGEMAKER_EXEC_ROLE: ${{ secrets.SAGEMAKER_EXEC_ROLE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -r requirements.txt
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Promote model package to Approved
+        run: python -m src.approve --version ${{ github.event.inputs.version }}
+
+      - name: Deploy approved model to SageMaker endpoint
+        run: python -m pipelines.deployment.deploy --version ${{ github.event.inputs.version }}
+
+      - name: Verify deployed model (authenticated smoke test)
+        run: python -m pipelines.deployment.verify

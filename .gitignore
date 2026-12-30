@@ -1,0 +1,26 @@
+# Secrets — never commit
+.env
+*.key
+*.pem
+credentials.json
+kaggle.json
+
+# Artifacts & data (keep repo light; regenerate via pipeline)
+artifacts/
+data/*.csv
+
+# Notebook build outputs (regenerated when the notebook runs cell 4)
+notebooks/package/
+notebooks/model*.tar.gz
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# AWS credentials (defensive — these live in ~/.aws, never in the repo)
+.aws/
+*credentials*

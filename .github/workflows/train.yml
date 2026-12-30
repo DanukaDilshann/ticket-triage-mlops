@@ -1,0 +1,46 @@
+# TRAINING pipeline — kept SEPARATE from deployment.
+# Trains, evaluates, runs the gate, and registers only if the gate passes.
+name: train-and-register
+
+on:
+  push:
+    paths: ["src/**", "data/**", "pipelines/training/**"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write        # for AWS OIDC auth (no long-lived keys)
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      MODEL_DATA_URL: ${{ vars.MODEL_DATA_URL }}
+      INFERENCE_IMAGE: ${{ vars.INFERENCE_IMAGE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -r requirements.txt
+
+      # Authenticate to AWS via OIDC role (set role ARN in repo secrets)
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Prepare data
+        run: python -m src.data_prep
+
+      - name: Train
+        run: python -m src.train
+
+      - name: Evaluation gate (blocks registration on failure)
+        run: python -m src.evaluate_gate   # non-zero exit stops the job here
+
+      - name: Run tests
+        run: pytest -q
+
+      - name: Register model (SageMaker Model Registry, PendingManualApproval)
+        run: python -m src.register
